@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:var(--font-sans,system-ui);background:#f0f2f8;display:flex;justify-content:center;align-items:flex-start;min-height:100vh;padding:20px;}
+  .phone{width:375px;height:812px;background:#fff;border-radius:40px;overflow:hidden;position:relative;box-shadow:0 20px 60px rgba(0,0,0,0.15);border:1px solid #e0e0e0;display:flex;flex-direction:column; display:none; /* Hidden until logged in */}
+  
+  /* AUTH SCREEN STYLES */
+  #auth-screen{position:fixed;top:0;left:0;width:100%;height:100%;background:linear-gradient(135deg,#4f46e5,#7c3aed);display:flex;flex-direction:column;justify-content:center;align-items:center;z-index:999;color:#fff; font-family:system-ui;}
+  .auth-box {background: rgba(255,255,255,0.1); padding: 30px; border-radius: 20px; backdrop-filter: blur(10px); display: flex; flex-direction: column; width: 320px; align-items: center;}
+  .auth-box h2 {margin-bottom: 20px; font-weight: 600;}
+  .auth-box input{width: 100%; padding:14px; margin-bottom:12px; border-radius:12px; border:none; outline:none;}
+  .auth-box button{width: 100%; padding:14px; margin-bottom:10px; border:none; border-radius:12px; font-weight: bold; cursor:pointer; transition: transform 0.1s;}
+  .auth-box button:active {transform: scale(0.96);}
+  .btn-primary {background:#fff;color:#4f46e5;}
+  .btn-secondary {background:rgba(255,255,255,0.2);color:#fff;}
+  .btn-google {background:#ea4335;color:#fff;}
+
+  /* UI STYLES */
+  .status-bar{height:44px;background:linear-gradient(135deg,#4f46e5,#7c3aed);display:flex;align-items:center;justify-content:space-between;padding:0 20px;flex-shrink:0;}
+  .status-time{color:#fff;font-size:14px;font-weight:500;}
+  .status-icons{color:#fff;font-size:12px;letter-spacing:2px;}
+  .screen{flex:1;overflow:hidden;display:flex;flex-direction:column;position:relative;}
+  .appbar{padding:16px 20px 12px;background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;flex-shrink:0;}
+  .appbar h1{font-size:22px;font-weight:600;}
+  .appbar p{font-size:13px;opacity:0.8;margin-top:2px;}
+  .search-bar{margin:10px 20px 0;background:rgba(255,255,255,0.2);border-radius:12px;padding:8px 14px;display:flex;align-items:center;gap:8px;}
+  .search-bar input{background:transparent;border:none;outline:none;color:#fff;font-size:14px;flex:1;}
+  .search-bar input::placeholder{color:rgba(255,255,255,0.6);}
+  .search-icon{color:rgba(255,255,255,0.7);font-size:14px;}
+  .content{flex:1;overflow-y:auto;padding:16px;}
+  .content::-webkit-scrollbar{display:none;}
+  .filter-row{display:flex;gap:8px;margin-bottom:16px;overflow-x:auto;padding-bottom:4px;}
+  .filter-row::-webkit-scrollbar{display:none;}
+  .chip{padding:6px 14px;border-radius:20px;font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap;transition:all 0.2s;}
+  .chip.active{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;}
+  .chip.inactive{background:#f0f2f8;color:#64748b;}
+  .section-title{font-size:13px;font-weight:600;color:#64748b;margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;}
+  .task-card{background:#fff;border-radius:16px;padding:14px 16px;margin-bottom:10px;border:1px solid #f0f2f8;cursor:pointer;transition:all 0.2s;position:relative;overflow:hidden;}
+  .task-card:active{transform:scale(0.98);}
+  .task-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;border-radius:4px 0 0 4px;}
+  .task-card.high::before{background:#ef4444;}
+  .task-card.medium::before{background:#f59e0b;}
+  .task-card.low::before{background:#10b981;}
+  .task-card.completed::before{background:#94a3b8;}
+  .task-title{font-size:15px;font-weight:600;color:#1e293b;margin-bottom:4px;}
+  .task-card.completed .task-title{text-decoration:line-through;color:#94a3b8;}
+  .task-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .task-time{font-size:12px;color:#64748b;display:flex;align-items:center;gap:4px;}
+  .priority-badge{font-size:10px;font-weight:600;padding:2px 8px;border-radius:8px;text-transform:uppercase;}
+  .badge-high{background:#fee2e2;color:#ef4444;}
+  .badge-medium{background:#fef3c7;color:#f59e0b;}
+  .badge-low{background:#d1fae5;color:#10b981;}
+  .badge-done{background:#f1f5f9;color:#94a3b8;}
+  .conflict-badge{font-size:10px;background:#fff3cd;color:#c47900;padding:2px 8px;border-radius:8px;font-weight:600;}
+  .fab{position:absolute;bottom:80px;right:20px;width:52px;height:52px;border-radius:26px;background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;border:none;font-size:24px;cursor:pointer;box-shadow:0 4px 16px rgba(79,70,229,0.4);display:flex;align-items:center;justify-content:center;transition:transform 0.2s;}
+  .fab:active{transform:scale(0.9);}
+  .bottom-nav{height:72px;background:#fff;border-top:1px solid #f0f2f8;display:flex;align-items:center;justify-content:space-around;flex-shrink:0;padding-bottom:8px;}
+  .nav-item{display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:6px 12px;border-radius:12px;transition:all 0.2s;flex:1;}
+  .nav-item.active .nav-icon{color:#4f46e5;}
+  .nav-item.active .nav-label{color:#4f46e5;font-weight:600;}
+  .nav-icon{font-size:20px;color:#94a3b8;transition:color 0.2s;}
+  .nav-label{font-size:10px;color:#94a3b8;transition:color 0.2s;}
+  .empty-state{text-align:center;padding:40px 20px;}
+  .empty-icon{font-size:48px;margin-bottom:12px;}
+  .empty-title{font-size:16px;font-weight:600;color:#1e293b;margin-bottom:6px;}
+  .empty-sub{font-size:13px;color:#94a3b8;}
+  .modal-overlay{position:absolute;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);display:flex;align-items:flex-end;z-index:100;}
+  .modal{background:#fff;border-radius:24px 24px 0 0;width:100%;padding:20px;max-height:85%;overflow-y:auto;}
+  .modal-handle{width:40px;height:4px;background:#e2e8f0;border-radius:2px;margin:0 auto 16px;}
+  .modal h2{font-size:18px;font-weight:700;color:#1e293b;margin-bottom:16px;}
+  .form-group{margin-bottom:14px;}
+  .form-label{font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;display:block;}
+  .form-input{width:100%;padding:10px 14px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:14px;color:#1e293b;outline:none;background:#f8fafc;font-family:inherit;}
+  .form-input:focus{border-color:#4f46e5;background:#fff;}
+  .form-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .priority-select{display:flex;gap:8px;}
+  .priority-btn{flex:1;padding:8px;border-radius:10px;border:1.5px solid #e2e8f0;font-size:12px;font-weight:600;cursor:pointer;text-align:center;transition:all 0.2s;}
+  .priority-btn.sel-high{background:#fee2e2;border-color:#ef4444;color:#ef4444;}
+  .priority-btn.sel-medium{background:#fef3c7;border-color:#f59e0b;color:#f59e0b;}
+  .priority-btn.sel-low{background:#d1fae5;border-color:#10b981;color:#10b981;}
+  .save-btn{width:100%;padding:14px;background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;border:none;border-radius:14px;font-size:16px;font-weight:600;cursor:pointer;margin-top:6px;transition:transform 0.1s;font-family:inherit;}
+  .save-btn:active{transform:scale(0.97);}
+  .todo-item{background:#fff;border-radius:14px;padding:14px 16px;margin-bottom:8px;border:1px solid #f0f2f8;display:flex;align-items:center;gap:12px;cursor:pointer;transition:all 0.3s;position:relative;overflow:hidden;}
+  .todo-item.swiped-right{transform:translateX(60px);background:#d1fae5;}
+  .todo-item.swiped-left{transform:translateX(-60px);background:#fee2e2;}
+  .todo-check{width:22px;height:22px;border-radius:50%;border:2px solid #e2e8f0;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all 0.2s;}
+  .todo-check.checked{background:linear-gradient(135deg,#10b981,#059669);border-color:#10b981;color:#fff;}
+  .todo-text{flex:1;}
+  .todo-title{font-size:14px;font-weight:500;color:#1e293b;}
+  .todo-item.done .todo-title{text-decoration:line-through;color:#94a3b8;}
+  .todo-desc{font-size:12px;color:#94a3b8;margin-top:2px;}
+  .swipe-hint{font-size:11px;color:#94a3b8;text-align:center;margin-bottom:12px;padding:6px;background:#f8fafc;border-radius:8px;}
+  .settings-item{background:#fff;border-radius:14px;padding:14px 16px;margin-bottom:8px;border:1px solid #f0f2f8;display:flex;align-items:center;justify-content:space-between;cursor:pointer;}
+  .settings-label{font-size:14px;font-weight:500;color:#1e293b;}
+  .settings-sub{font-size:12px;color:#94a3b8;margin-top:2px;}
+  .toggle{width:44px;height:24px;border-radius:12px;background:#e2e8f0;position:relative;cursor:pointer;transition:background 0.2s;}
+  .toggle.on{background:linear-gradient(135deg,#4f46e5,#7c3aed);}
+  .toggle::after{content:'';position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform 0.2s;box-shadow:0 2px 4px rgba(0,0,0,0.15);}
+  .toggle.on::after{transform:translateX(20px);}
+  .detail-header{padding:16px 20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #f0f2f8;}
+  .back-btn{width:36px;height:36px;border-radius:18px;background:#f0f2f8;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:16px;}
+  .detail-content{flex:1;overflow-y:auto;padding:20px;}
+  .detail-content::-webkit-scrollbar{display:none;}
+  .detail-badge-row{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;}
+  .detail-section{margin-bottom:16px;}
+  .detail-section label{font-size:12px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.5px;display:block;margin-bottom:4px;}
+  .detail-section p{font-size:14px;color:#1e293b;line-height:1.5;}
+  .detail-actions{display:flex;gap:10px;margin-top:8px;}
+  .action-btn{flex:1;padding:12px;border-radius:12px;border:none;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;transition:transform 0.1s;}
+  .action-btn:active{transform:scale(0.97);}
+  .btn-edit{background:#eef2ff;color:#4f46e5;}
+  .btn-delete{background:#fee2e2;color:#ef4444;}
+  .conflict-warning{background:#fff3cd;border:1px solid #fcd34d;border-radius:12px;padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;gap:8px;}
+  .conflict-warning p{font-size:12px;color:#92400e;}
+  .suggestion-card{background:linear-gradient(135deg,#eef2ff,#f5f3ff);border:1px solid #c7d2fe;border-radius:14px;padding:12px 14px;margin-bottom:12px;}
+  .suggestion-card p{font-size:13px;color:#4338ca;font-weight:500;}
+  .suggestion-card span{font-size:12px;color:#6366f1;}
+  .notif-toast{position:absolute;top:60px;left:16px;right:16px;background:#1e293b;color:#fff;border-radius:14px;padding:12px 14px;z-index:200;display:flex;align-items:center;gap:10px;animation:slideDown 0.3s ease;}
+  @keyframes slideDown{from{opacity:0;transform:translateY(-20px)}to{opacity:1;transform:translateY(0)}}
+  .notif-text{flex:1;font-size:13px;}
+  .notif-title{font-weight:600;}
+  .notif-sub{font-size:12px;opacity:0.7;margin-top:2px;}
+  .progress-ring{display:flex;align-items:center;gap:12px;background:#f8fafc;border-radius:14px;padding:14px;margin-bottom:16px;}
+  .ring-svg{flex-shrink:0;}
+  .ring-info h3{font-size:16px;font-weight:700;color:#1e293b;}
+  .ring-info p{font-size:13px;color:#64748b;}
+  .delete-confirm{background:#fff;border-radius:16px;margin:16px;padding:20px;}
+  .delete-confirm h3{font-size:16px;font-weight:700;color:#1e293b;margin-bottom:8px;}
+  .delete-confirm p{font-size:13px;color:#64748b;margin-bottom:16px;}
+  .confirm-btns{display:flex;gap:10px;}
+  .btn-cancel{flex:1;padding:12px;border:1.5px solid #e2e8f0;border-radius:12px;background:#fff;font-size:14px;font-weight:600;cursor:pointer;color:#374151;font-family:inherit;}
+  .btn-confirm-del{flex:1;padding:12px;border:none;border-radius:12px;background:#ef4444;font-size:14px;font-weight:600;cursor:pointer;color:#fff;font-family:inherit;}
+  .fade-in{animation:fadeIn 0.3s ease;}
+  /* --- DARK MODE OVERRIDES --- */
+  .phone.dark { background: #0f172a; border-color: #334155; }
+  .phone.dark .bottom-nav { background: #1e293b; border-top-color: #334155; }
+  .phone.dark .task-card,
+  .phone.dark .todo-item,
+  .phone.dark .settings-item,
+  .phone.dark .modal,
+  .phone.dark .delete-confirm,
+  .phone.dark .progress-ring { background: #1e293b; border-color: #334155; }
+  
+  .phone.dark .task-title,
+  .phone.dark .empty-title,
+  .phone.dark .todo-title,
+  .phone.dark .settings-label,
+  .phone.dark .modal h2,
+  .phone.dark .form-label,
+  .phone.dark .form-input,
+  .phone.dark .ring-info h3,
+  .phone.dark .delete-confirm h3,
+  .phone.dark h2,
+  .phone.dark .detail-section p { color: #f8fafc; }
+  
+  .phone.dark .task-time,
+  .phone.dark .empty-sub,
+  .phone.dark .todo-desc,
+  .phone.dark .settings-sub,
+  .phone.dark .ring-info p,
+  .phone.dark .detail-section label,
+  .phone.dark .delete-confirm p { color: #94a3b8; }
+  
+  .phone.dark .form-input { background: #0f172a; color: #f8fafc; }
+  .phone.dark .form-input:focus { background: #1e293b; }
+  @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+</style>
+</head>
+<body>
+
+<div id="auth-screen">
+  <div class="auth-box">
+    <h2>Smart Scheduler</h2>
+    <input id="email" placeholder="Email address">
+    <input id="password" type="password" placeholder="Password">
+    <button class="btn-primary" onclick="login()">Login</button>
+    <button class="btn-secondary" onclick="signup()">Sign Up</button>
+    <div style="margin: 10px 0; font-size: 12px; opacity: 0.7;">OR</div>
+    <button class="btn-google" onclick="googleLogin()">Continue with Google</button>
+  </div>
+</div>
+
+<div class="phone" id="app">
+  <div class="status-bar">
+    <span class="status-time" id="clock">9:41</span>
+    <span class="status-icons">●●● ▲ 🔋</span>
+  </div>
+  <div class="screen" id="screen"></div>
+</div>
+
+<script>
+// --- FIREBASE CONFIGURATION ---
+const firebaseConfig = {
+  apiKey: "AIzaSyAvvLkHUdtiNTLA2voBV0BKIin8xkTlNNQ",
+  authDomain: "smart-scheduler-4dfa6.firebaseapp.com",
+  projectId: "smart-scheduler-4dfa6",
+  storageBucket: "smart-scheduler-4dfa6.firebasestorage.app",
+  messagingSenderId: "399077113677",
+  appId: "1:399077113677:web:98bff3ac6a9591a0cb0104",
+  measurementId: "G-DCNM9GR82X"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+let currentUser = null;
+let unsubscribeTasks = null;
+
+// --- AUTHENTICATION LOGIC ---
+function signup(){
+  const e = document.getElementById('email').value;
+  const p = document.getElementById('password').value;
+  if(e && p) auth.createUserWithEmailAndPassword(e, p).catch(err=>alert(err.message));
+}
+
+function login(){
+  const e = document.getElementById('email').value;
+  const p = document.getElementById('password').value;
+  if(e && p) auth.signInWithEmailAndPassword(e, p).catch(err=>alert(err.message));
+}
+
+function googleLogin(){
+  const provider = new firebase.auth.GoogleAuthProvider();
+  auth.signInWithPopup(provider).catch(err=>alert(err.message));
+}
+
+function logout(){
+  auth.signOut();
+}
+
+// Listen for Auth State Changes
+auth.onAuthStateChanged(user => {
+  if(user){
+    currentUser = user;
+    document.getElementById("auth-screen").style.display = "none";
+    document.getElementById("app").style.display = "flex";
+    requestNotificationPermission();
+    loadTasksFromFirebase();
+  } else {
+    currentUser = null;
+    document.getElementById("auth-screen").style.display = "flex";
+    document.getElementById("app").style.display = "none";
+    if(unsubscribeTasks) unsubscribeTasks();
+  }
+});
+
+
+// --- APP STATE & UI LOGIC ---
+const $ = id => document.getElementById(id);
+
+const state = {
+  screen: 'home',
+  filter: 'all',
+  darkMode: false,
+  notifEnabled: true,
+  notifTime: 10,
+  showAdd: false,
+  showNotif: false,
+  selectedTask: null,
+  editMode: false,
+  showDeleteConfirm: false,
+  addForm: { title:'', desc:'', date:'', time:'', priority:'medium' },
+  todoSwipe: {},
+  tasks: [] // Now populated from Firebase
+};
+
+// Update status bar clock
+setInterval(()=>{
+    const d = new Date();
+    $('clock').innerText = d.getHours() + ':' + d.getMinutes().toString().padStart(2, '0');
+}, 1000);
+
+function loadTasksFromFirebase() {
+  if (unsubscribeTasks) unsubscribeTasks();
+  
+  unsubscribeTasks = db.collection("tasks")
+    .where("userId", "==", currentUser.uid)
+    .onSnapshot(snapshot => {
+      state.tasks = [];
+      snapshot.forEach(doc => {
+        const t = doc.data();
+        state.tasks.push({ id: doc.id, ...t });
+        scheduleNotification({ id: doc.id, ...t });
+      });
+      // Re-render UI whenever database changes
+      if(state.screen !== 'detail' || (state.screen === 'detail' && state.tasks.find(x=>x.id===state.selectedTask))) {
+        render(); 
+      } else {
+        state.screen = 'home'; render();
+      }
+    });
+}
+
+function getConflicts(){
+  const g = {};
+  state.tasks.filter(t=>t.status==='pending').forEach(t=>{
+    const k = t.date+'|'+t.time;
+    if(!g[k]) g[k]=[];
+    g[k].push(t.id);
+  });
+  const conflictIds = new Set();
+  Object.values(g).filter(arr=>arr.length>1).forEach(arr=>arr.forEach(id=>conflictIds.add(id)));
+  return conflictIds;
+}
+
+function getAutoPriority(task){
+  const dt = new Date(task.date+'T'+task.time);
+  const now = new Date();
+  const diff = (dt-now)/3600000;
+  if(diff>=0 && diff<=24) return 'high';
+  return task.priority;
+}
+
+function getSuggestion(){
+  const todayDate = new Date().toISOString().split('T')[0];
+  const times = ['09:00','10:00','11:00','13:00','14:00','15:00','16:00'];
+  const used = new Set(state.tasks.filter(t=>t.date===todayDate).map(t=>t.time));
+  const free = times.find(t=>!used.has(t));
+  return free ? `Today at ${free}` : 'No slots suggested today';
+}
+
+function filteredTasks(){
+  const today = new Date().toISOString().split('T')[0];
+  let list = state.tasks.filter(t=>t.status==='pending');
+  if(state.filter==='today') list = list.filter(t=>t.date===today);
+  else if(state.filter==='upcoming') list = list.filter(t=>t.date>today);
+  else if(state.filter==='completed') list = state.tasks.filter(t=>t.status==='completed');
+  return list.sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time));
+}
+
+function formatDate(d,t){
+  if(!d || !t) return '';
+  const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const dt=new Date(d+'T'+t);
+  return `${days[dt.getDay()]}, ${months[dt.getMonth()]} ${dt.getDate()} • ${t}`;
+}
+
+function render(){
+  const s = state.screen;
+  if(s==='home') renderHome();
+  else if(s==='todo') renderTodo();
+  else if(s==='settings') renderSettings();
+  else if(s==='detail') renderDetail();
+}
+
+function renderHome(){
+  const conflicts = getConflicts();
+  const tasks = filteredTasks();
+  const completed = state.tasks.filter(t=>t.status==='completed').length;
+  const total = state.tasks.length;
+  const pct = total === 0 ? 0 : Math.round((completed/total)*100);
+
+  let taskHTML = '';
+  if(tasks.length===0){
+    taskHTML = `<div class="empty-state"><div class="empty-icon">📋</div><div class="empty-title">No tasks here!</div><div class="empty-sub">Tap + to add your first task</div></div>`;
+  } else {
+    tasks.forEach(t=>{
+      const ap = getAutoPriority(t);
+      const isConflict = conflicts.has(t.id);
+      taskHTML += `<div class="task-card ${ap} fade-in" onclick="openTask('${t.id}')">
+        <div class="task-title">${t.title}</div>
+        <div class="task-meta">
+          <span class="task-time">🕐 ${formatDate(t.date,t.time)}</span>
+          <span class="priority-badge badge-${ap}">${ap}</span>
+          ${isConflict?'<span class="conflict-badge">⚠ Conflict</span>':''}
+        </div>
+      </div>`;
+    });
+  }
+
+  const conflictCount = conflicts.size;
+  $('screen').innerHTML = `
+    <div class="appbar">
+      <h1>Smart Scheduler</h1>
+      <p>Welcome back! You have ${state.tasks.filter(t=>t.status==='pending').length} pending tasks</p>
+      <div class="search-bar">
+        <span class="search-icon">🔍</span>
+        <input placeholder="Search tasks..." oninput="searchTasks(this.value)" />
+      </div>
+    </div>
+    <div class="content">
+      <div class="progress-ring">
+        <svg class="ring-svg" width="56" height="56" viewBox="0 0 56 56">
+          <circle cx="28" cy="28" r="22" fill="none" stroke="#e2e8f0" stroke-width="5"/>
+          <circle cx="28" cy="28" r="22" fill="none" stroke="#4f46e5" stroke-width="5" stroke-dasharray="${2*Math.PI*22}" stroke-dashoffset="${2*Math.PI*22*(1-pct/100)}" stroke-linecap="round" transform="rotate(-90 28 28)"/>
+          <text x="28" y="33" text-anchor="middle" font-size="11" font-weight="700" fill="#4f46e5">${pct}%</text>
+        </svg>
+        <div class="ring-info">
+          <h3>${completed}/${total} tasks done</h3>
+          <p>Keep up the great work!</p>
+        </div>
+      </div>
+      ${conflictCount>0?`<div class="conflict-warning"><span>⚠️</span><p><b>${conflictCount} task${conflictCount>1?'s':''}</b> have time conflicts — tap to resolve</p></div>`:''}
+      <div class="suggestion-card">
+        <p>💡 Next free time slot</p>
+        <span>${getSuggestion()}</span>
+      </div>
+      <div class="filter-row">
+        ${['all','today','upcoming','completed'].map(f=>`<span class="chip ${state.filter===f?'active':'inactive'}" onclick="setFilter('${f}')">${f.charAt(0).toUpperCase()+f.slice(1)}</span>`).join('')}
+      </div>
+      <div class="section-title">${state.filter==='completed'?'Completed Tasks':'Upcoming Tasks'}</div>
+      ${taskHTML}
+      <div style="height:90px"></div>
+    </div>
+    <button class="fab" onclick="showAddModal()">+</button>
+    ${renderBottomNav()}
+    ${state.showAdd ? renderAddModal() : ''}
+    ${state.showNotif ? renderNotifToast() : ''}
+  `;
+  attachNavListeners();
+}
+
+function renderTodo(){
+  const pending = state.tasks.filter(t=>t.status==='pending').sort((a,b)=>a.date.localeCompare(b.date));
+  const done = state.tasks.filter(t=>t.status==='completed');
+
+  const renderItem = (t,isDone)=>`
+    <div class="todo-item ${isDone?'done':''} ${state.todoSwipe[t.id]===1?'swiped-right':state.todoSwipe[t.id]===-1?'swiped-left':''}" id="todo-${t.id}">
+      <div class="todo-check ${isDone?'checked':''}">✓</div>
+      <div class="todo-text" onclick="openTask('${t.id}')">
+        <div class="todo-title">${t.title}</div>
+        <div class="todo-desc">${formatDate(t.date,t.time)}</div>
+      </div>
+      ${!isDone?`<button onclick="completeTask('${t.id}')" style="border:none;background:#d1fae5;color:#10b981;border-radius:8px;padding:4px 8px;font-size:11px;cursor:pointer;font-weight:600">✓ Done</button>`:''}
+      <button onclick="deleteTask('${t.id}')" style="border:none;background:#fee2e2;color:#ef4444;border-radius:8px;padding:4px 8px;font-size:11px;cursor:pointer;font-weight:600">✕</button>
+    </div>`;
+
+  $('screen').innerHTML = `
+    <div class="appbar">
+      <h1>To-Do List</h1>
+      <p>${pending.length} pending · ${done.length} completed</p>
+    </div>
+    <div class="content">
+      <div class="swipe-hint">Tap ✓ Done to complete · Tap ✕ to delete</div>
+      <div class="section-title">Pending (${pending.length})</div>
+      ${pending.length===0?`<div class="empty-state"><div class="empty-icon">🎉</div><div class="empty-title">All done!</div><div class="empty-sub">No pending tasks</div></div>`:pending.map(t=>renderItem(t,false)).join('')}
+      ${done.length>0?`<div class="section-title" style="margin-top:16px">Completed (${done.length})</div>${done.map(t=>renderItem(t,true)).join('')}`:''}
+      <div style="height:80px"></div>
+    </div>
+    <button class="fab" onclick="showAddModal()">+</button>
+    ${renderBottomNav()}
+    ${state.showAdd ? renderAddModal() : ''}
+  `;
+  attachNavListeners();
+}
+
+function renderSettings(){
+  $('screen').innerHTML = `
+    <div class="appbar">
+      <h1>Settings</h1>
+      <p>Customize your experience</p>
+    </div>
+    <div class="content">
+      <div class="section-title">Appearance</div>
+      <div class="settings-item">
+        <div><div class="settings-label">${state.darkMode?'🌙':'☀️'} Dark Mode</div><div class="settings-sub">Switch theme</div></div>
+        <div class="toggle ${state.darkMode?'on':''}" onclick="toggleDark()"></div>
+      </div>
+      <div class="section-title" style="margin-top:16px">Notifications</div>
+      <div class="settings-item">
+        <div><div class="settings-label">🔔 Enable Notifications</div><div class="settings-sub">Get reminded before tasks</div></div>
+        <div class="toggle ${state.notifEnabled?'on':''}" onclick="toggleNotif()"></div>
+      </div>
+      <div class="settings-item">
+        <div><div class="settings-label">⏰ Reminder Time</div><div class="settings-sub">Notify ${state.notifTime} min before event</div></div>
+        <select style="border:1.5px solid #e2e8f0;border-radius:8px;padding:4px 8px;font-size:13px;background:#f8fafc;" onchange="setNotifTime(this.value)">
+          ${[5,10,15,30,60].map(v=>`<option ${v===state.notifTime?'selected':''}>${v}</option>`).join('')}
+        </select>
+      </div>
+      <div class="section-title" style="margin-top:16px">Account & Data</div>
+      <div class="settings-item" onclick="logout()">
+        <div><div class="settings-label" style="color:#ef4444">🚪 Log Out</div><div class="settings-sub">Sign out of your account</div></div>
+        <span style="color:#94a3b8;font-size:16px">›</span>
+      </div>
+      <div class="settings-item" onclick="clearAllTasks()">
+        <div><div class="settings-label" style="color:#ef4444">🗑️ Clear All Tasks</div><div class="settings-sub">Remove all scheduled tasks</div></div>
+        <span style="color:#94a3b8;font-size:16px">›</span>
+      </div>
+      <div class="settings-item" onclick="showNotification('📱 Smart Scheduler v1.0.0')">
+        <div><div class="settings-label">ℹ️ About</div><div class="settings-sub">Smart Scheduler v1.0.0</div></div>
+        <span style="color:#94a3b8;font-size:16px">›</span>
+      </div>
+      <div style="height:80px"></div>
+    </div>
+    ${renderBottomNav()}
+  `;
+  attachNavListeners();
+}
+
+function renderDetail(){
+  const t = state.tasks.find(x=>x.id===state.selectedTask);
+  if(!t){state.screen='home';render();return;}
+  const ap = getAutoPriority(t);
+  const conflicts = getConflicts();
+  const isConflict = conflicts.has(t.id);
+
+  $('screen').innerHTML = `
+    <div class="detail-header" style="background:linear-gradient(135deg,#4f46e5,#7c3aed);">
+      <button class="back-btn" onclick="goBack()" style="background:rgba(255,255,255,0.2);color:#fff;border:none;">‹</button>
+      <span style="color:#fff;font-size:16px;font-weight:600;flex:1">Task Details</span>
+      <button onclick="triggerNotif('${t.id}')" style="background:rgba(255,255,255,0.2);color:#fff;border:none;border-radius:10px;padding:6px 10px;font-size:13px;cursor:pointer">🔔 Test</button>
+    </div>
+    <div class="detail-content">
+      ${isConflict?`<div class="conflict-warning"><span>⚠️</span><p>This task conflicts with another at the same time!</p></div>`:''}
+      <h2 style="font-size:20px;font-weight:700;color:#1e293b;margin-bottom:12px">${t.title}</h2>
+      <div class="detail-badge-row">
+        <span class="priority-badge badge-${ap}">${ap} priority</span>
+        <span class="priority-badge" style="background:${t.status==='completed'?'#d1fae5':'#eef2ff'};color:${t.status==='completed'?'#10b981':'#4f46e5'}">${t.status}</span>
+      </div>
+      ${t.desc?`<div class="detail-section"><label>Description</label><p>${t.desc}</p></div>`:''}
+      <div class="detail-section"><label>Date & Time</label><p>📅 ${formatDate(t.date,t.time)}</p></div>
+      <div class="detail-section"><label>Priority</label><p>${ap==='high'?'🔴':'ap'==='medium'?'🟡':'🟢'} ${ap}</p></div>
+      ${state.showDeleteConfirm?`
+        <div style="background:#fff3cd;border:1px solid #fcd34d;border-radius:14px;padding:16px;margin-top:8px">
+          <h3 style="font-size:15px;font-weight:700;color:#92400e;margin-bottom:6px">Delete this task?</h3>
+          <p style="font-size:13px;color:#78350f;margin-bottom:14px">This action cannot be undone.</p>
+          <div class="confirm-btns">
+            <button class="btn-cancel" onclick="state.showDeleteConfirm=false;render()">Cancel</button>
+            <button class="btn-confirm-del" onclick="confirmDelete('${t.id}')">Delete</button>
+          </div>
+        </div>`:''}
+      <div class="detail-actions" style="margin-top:16px">
+        <button class="action-btn btn-edit" onclick="editTask('${t.id}')">✏️ Edit</button>
+        <button class="action-btn btn-delete" onclick="state.showDeleteConfirm=true;render()">🗑️ Delete</button>
+        ${t.status==='pending'?`<button class="action-btn" style="background:#d1fae5;color:#059669" onclick="completeTask('${t.id}')">✓ Complete</button>`:''}
+      </div>
+    </div>
+    ${state.showNotif ? renderNotifToast() : ''}
+  `;
+}
+
+function renderAddModal(){
+  const f = state.addForm;
+  return `<div class="modal-overlay" onclick="closeModal(event)">
+    <div class="modal" id="add-modal">
+      <div class="modal-handle"></div>
+      <h2>${state.editMode?'Edit Task':'Add New Task'}</h2>
+      <div class="form-group">
+        <label class="form-label">Task Title *</label>
+        <input class="form-input" id="f-title" placeholder="e.g. Team Meeting" value="${f.title}" oninput="state.addForm.title=this.value">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Description (optional)</label>
+        <textarea class="form-input" id="f-desc" rows="2" placeholder="Add details..." style="resize:none" oninput="state.addForm.desc=this.value">${f.desc}</textarea>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Date</label>
+          <input class="form-input" id="f-date" type="date" value="${f.date}" oninput="state.addForm.date=this.value">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Time</label>
+          <input class="form-input" id="f-time" type="time" value="${f.time}" oninput="state.addForm.time=this.value">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Priority</label>
+        <div class="priority-select">
+          <div class="priority-btn ${f.priority==='high'?'sel-high':''}" onclick="setPriority('high')" style="background:${f.priority==='high'?'#fee2e2':'#f8fafc'};border-color:${f.priority==='high'?'#ef4444':'#e2e8f0'};color:${f.priority==='high'?'#ef4444':'#64748b'}">High</div>
+          <div class="priority-btn ${f.priority==='medium'?'sel-medium':''}" onclick="setPriority('medium')" style="background:${f.priority==='medium'?'#fef3c7':'#f8fafc'};border-color:${f.priority==='medium'?'#f59e0b':'#e2e8f0'};color:${f.priority==='medium'?'#f59e0b':'#64748b'}">Medium</div>
+          <div class="priority-btn ${f.priority==='low'?'sel-low':''}" onclick="setPriority('low')" style="background:${f.priority==='low'?'#d1fae5':'#f8fafc'};border-color:${f.priority==='low'?'#10b981':'#e2e8f0'};color:${f.priority==='low'?'#10b981':'#64748b'}">Low</div>
+        </div>
+      </div>
+      <button class="save-btn" onclick="saveTask()">${state.editMode?'Update Task ✓':'Save Task ✓'}</button>
+    </div>
+  </div>`;
+}
+
+function renderNotifToast(){
+  return `<div class="notif-toast" id="notif-toast">
+    <span style="font-size:20px">🔔</span>
+    <div class="notif-text">
+      <div class="notif-title">Reminder: ${state.notifMsg||'Task coming up!'}</div>
+      <div class="notif-sub">${state.notifTime} min before • Smart Scheduler</div>
+    </div>
+    <button onclick="state.showNotif=false;render()" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:16px">✕</button>
+  </div>`;
+}
+
+function renderBottomNav(){
+  const items=[
+    {id:'home',icon:'🏠',label:'Home'},
+    {id:'todo',icon:'✅',label:'To-Do'},
+    {id:'settings',icon:'⚙️',label:'Settings'},
+  ];
+  return `<div class="bottom-nav">${items.map(i=>`<div class="nav-item ${state.screen===i.id||state.screen==='detail'&&i.id==='home'?'active':''}" data-nav="${i.id}">
+    <span class="nav-icon">${i.icon}</span>
+    <span class="nav-label">${i.label}</span>
+  </div>`).join('')}</div>`;
+}
+
+function attachNavListeners(){
+  document.querySelectorAll('[data-nav]').forEach(el=>{
+    el.addEventListener('click',()=>{
+      state.screen=el.dataset.nav;
+      state.showAdd=false;
+      state.showDeleteConfirm=false;
+      render();
+    });
+  });
+}
+
+function setFilter(f){state.filter=f;render();}
+function setPriority(p){state.addForm.priority=p;render();}
+function goBack(){ state.screen='home'; state.showDeleteConfirm=false; render(); }
+
+function openTask(id){
+  state.selectedTask=id;
+  state.screen='detail';
+  state.showDeleteConfirm=false;
+  render();
+}
+
+function showAddModal(){
+  state.showAdd=true;
+  state.editMode=false;
+  const todayDate = new Date().toISOString().split('T')[0];
+  state.addForm={title:'',desc:'',date:todayDate,time:'09:00',priority:'medium'};
+  render();
+}
+
+function closeModal(e){
+  if(e.target.classList.contains('modal-overlay')){
+    state.showAdd=false;
+    render();
+  }
+}
+
+// --- FIREBASE CRUD OPERATIONS ---
+function saveTask(){
+  const f = state.addForm;
+  if(!f.title.trim()){
+    const inp = $('f-title');
+    if(inp){inp.style.borderColor='#ef4444';inp.placeholder='Title is required!';}
+    return;
+  }
+  
+  if(state.editMode){
+    // Update existing task in Firestore
+    db.collection("tasks").doc(state.selectedTask).update({
+      title: f.title,
+      desc: f.desc,
+      date: f.date,
+      time: f.time,
+      priority: f.priority
+    }).then(() => {
+      showNotification('Task updated!');
+      state.screen = 'detail';
+      state.showAdd = false;
+      render();
+    });
+  } else {
+    // Add new task to Firestore
+    db.collection("tasks").add({
+      userId: currentUser.uid,
+      title: f.title,
+      desc: f.desc,
+      date: f.date,
+      time: f.time,
+      priority: f.priority,
+      status: 'pending'
+    }).then(() => {
+      showNotification('Task added! 🎉');
+      state.showAdd = false;
+      render();
+    });
+  }
+}
+
+function editTask(id){
+  const t = state.tasks.find(x=>x.id===id);
+  if(!t) return;
+  state.addForm={title:t.title,desc:t.desc,date:t.date,time:t.time,priority:t.priority};
+  state.editMode=true;
+  state.showAdd=true;
+  render();
+}
+
+function deleteTask(id){
+  db.collection("tasks").doc(id).delete().then(()=>{
+    showNotification('Task deleted');
+    state.screen='home';
+    render();
+  });
+}
+
+function confirmDelete(id){
+  db.collection("tasks").doc(id).delete().then(()=>{
+    state.showDeleteConfirm=false;
+    state.screen='home';
+    showNotification('Task deleted');
+    render();
+  });
+}
+
+function completeTask(id){
+  db.collection("tasks").doc(id).update({status: "completed"}).then(()=>{
+    showNotification('Task completed! 🎉');
+    // It will re-render automatically via onSnapshot
+  });
+}
+
+function clearAllTasks(){
+  if(confirm('Clear all tasks? This cannot be undone.')){
+    state.tasks.forEach(t => {
+        db.collection("tasks").doc(t.id).delete();
+    });
+    showNotification('All tasks cleared');
+  }
+}
+
+
+// --- UI TOGGLES & NOTIFICATIONS ---
+function toggleDark(){
+  state.darkMode = !state.darkMode;
+  
+  // Bahar ka background change karega
+  document.body.style.background = state.darkMode ? '#0f172a' : '#f0f2f8'; 
+  
+  // App ke andar ka theme change karega
+  const phoneApp = document.getElementById('app');
+  if(state.darkMode) {
+    phoneApp.classList.add('dark');
+  } else {
+    phoneApp.classList.remove('dark');
+  }
+  
+  render();
+}
+
+function toggleNotif(){
+  state.notifEnabled=!state.notifEnabled;
+  if(state.notifEnabled) requestNotificationPermission();
+  render();
+}
+
+function setNotifTime(v){ state.notifTime=parseInt(v); render(); }
+
+function triggerNotif(id){
+  const t=state.tasks.find(x=>x.id===id);
+  if(t){
+    state.notifMsg=t.title;
+    state.showNotif=true;
+    render();
+    setTimeout(()=>{state.showNotif=false;render();},4000);
+  }
+}
+
+function showNotification(msg){
+  state.notifMsg=msg;
+  state.showNotif=true;
+  render();
+  setTimeout(()=>{state.showNotif=false;render();},3000);
+}
+
+function searchTasks(q){
+  if(!q.trim()) { render(); return; }
+  const found = state.tasks.filter(t=>t.title.toLowerCase().includes(q.toLowerCase()));
+  if(found.length > 0) showNotification(`Found ${found.length} task${found.length!==1?'s':''} for "${q}"`);
+}
+
+// --- WEB PUSH NOTIFICATIONS ---
+function requestNotificationPermission(){
+  if(Notification.permission !== "granted"){
+    Notification.requestPermission();
+  }
+}
+
+function scheduleNotification(task){
+  if(task.status === "completed" || !state.notifEnabled) return;
+
+  const time = new Date(task.date + "T" + task.time).getTime();
+  const now = Date.now();
+  const diff = time - now - (state.notifTime * 60000); // Trigger based on settings (e.g. 10 mins before)
+
+  if(diff > 0 && diff < 86400000){ // Only schedule if it's within the next 24 hours
+    setTimeout(()=>{
+      new Notification("Task Reminder: " + task.title, { body: `Starting in ${state.notifTime} minutes!` });
+    }, diff);
+  }
+}
+
+</script>
+</body>
+</html>
